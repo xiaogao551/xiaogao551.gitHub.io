@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Windows 10触摸动画+中心展开正方体</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            height: 100vh;
+            background-color: #0078d7;
+            font-family: 'Segoe UI', Arial, sans-serif;
+            overflow: hidden;
+            color: white;
+            touch-action: none;
+        }
+        
+        .touch-effect {
+            position: absolute;
+            border-radius: 50%;
+            background-color: rgba(255, 255, 255, 0.5);
+            transform: scale(0);
+            pointer-events: none;
+            animation: ripple 0.4s linear;
+        }
+        
+        .square-effect {
+            position: absolute;
+            width: 0;
+            height: 0;
+            background-color: transparent;
+            border: 2px solid rgba(255, 255, 255, 0.8);
+            pointer-events: none;
+            opacity: 0;
+            left: 0;
+            top: 0;
+            transform: translate(-50%, -50%) scale(0);
+            transition: all 0.3s ease-out;
+        }
+        
+        .square-grow {
+            width: 80px;
+            height: 80px;
+            opacity: 1;
+            transform: translate(-50%, -50%) scale(1);
+        }
+        
+        .square-shrink {
+            width: 0;
+            height: 0;
+            opacity: 0;
+            transform: translate(-50%, -50%) scale(0);
+        }
+        
+        .touch-counter {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background-color: rgba(0, 0, 0, 0.5);
+            color: white;
+            padding: 10px 15px;
+            border-radius: 20px;
+            font-size: 16px;
+            font-weight: bold;
+            z-index: 1000;
+        }
+        
+        @keyframes ripple {
+            to {
+                transform: scale(2);
+                opacity: 0;
+            }
+        }
+        
+        .container {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100%;
+            flex-direction: column;
+        }
+        
+        h1 {
+            color: white;
+            margin-bottom: 20px;
+            text-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+        }
+        
+        p {
+            color: rgba(255, 255, 255, 0.9);
+            max-width: 600px;
+            text-align: center;
+            line-height: 1.6;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Windows 10触摸动画+中心展开正方体</h1>
+        <p>触摸屏幕任意位置查看白色波纹动画效果。长按0.5秒后正方体会从触摸点中心展开，松开后会平滑消失。</p>
+    </div>
+    <div class="touch-counter" id="touchCounter">触摸点: 0</div>
+
+    <script>
+        // 触摸点管理
+        let activeTouches = {};
+        let pressTimers = {};
+        let touchCounter = document.getElementById('touchCounter');
+        let squares = {};
+        
+        // 触摸开始事件
+        document.addEventListener('touchstart', function(e) {
+            e.preventDefault();
+            
+            // 更新触摸点计数器
+            touchCounter.textContent = `触摸点: ${e.touches.length}`;
+            
+            // 处理每个触摸点
+            for (let touch of e.changedTouches) {
+                const touchId = touch.identifier;
+                const x = touch.clientX;
+                const y = touch.clientY;
+                
+                // 存储触摸点信息
+                activeTouches[touchId] = { x, y };
+                
+                // 创建点击效果
+                createTouchEffect(x, y);
+                
+                // 启动长按计时器
+                startPressTimer(touchId, x, y);
+            }
+        });
+        
+        // 触摸移动事件
+        document.addEventListener('touchmove', function(e) {
+            e.preventDefault();
+            
+            // 更新触摸点计数器
+            touchCounter.textContent = `触摸点: ${e.touches.length}`;
+        });
+        
+        // 触摸结束事件
+        document.addEventListener('touchend', function(e) {
+            e.preventDefault();
+            
+            // 处理结束的触摸点
+            for (let touch of e.changedTouches) {
+                const touchId = touch.identifier;
+                
+                // 清除长按计时器
+                clearPressTimer(touchId);
+                
+                // 移除正方形
+                removeSquare(touchId);
+                
+                // 从活动触摸点中移除
+                delete activeTouches[touchId];
+            }
+            
+            // 更新计数器
+            touchCounter.textContent = `触摸点: ${e.touches.length}`;
+        });
+        
+        // 触摸取消事件
+        document.addEventListener('touchcancel', function(e) {
+            e.preventDefault();
+            
+            for (let touch of e.changedTouches) {
+                const touchId = touch.identifier;
+                clearPressTimer(touchId);
+                removeSquare(touchId);
+                delete activeTouches[touchId];
+            }
+            
+            touchCounter.textContent = `触摸点: ${e.touches.length}`;
+        });
+        
+        // 创建触摸效果函数
+        function createTouchEffect(x, y) {
+            const effect = document.createElement('div');
+            effect.className = 'touch-effect';
+            document.body.appendChild(effect);
+            
+            const size = Math.max(document.documentElement.clientWidth, document.documentElement.clientHeight) / 8;
+            effect.style.width = size + 'px';
+            effect.style.height = size + 'px';
+            effect.style.left = (x - size / 2) + 'px';
+            effect.style.top = (y - size / 2) + 'px';
+            
+            effect.addEventListener('animationend', function() {
+                effect.remove();
+            });
+        }
+        
+        // 长按计时器管理
+        function startPressTimer(touchId, x, y) {
+            pressTimers[touchId] = setTimeout(() => {
+                createSquare(touchId, x, y);
+            }, 500);
+        }
+        
+        function clearPressTimer(touchId) {
+            if (pressTimers[touchId]) {
+                clearTimeout(pressTimers[touchId]);
+                delete pressTimers[touchId];
+            }
+        }
+        
+        // 创建正方形
+        function createSquare(touchId, x, y) {
+            const square = document.createElement('div');
+            square.className = 'square-effect';
+            square.id = 'square-' + touchId;
+            document.body.appendChild(square);
+            
+            square.style.left = x + 'px';
+            square.style.top = y + 'px';
+            
+            squares[touchId] = square;
+            
+            // 添加动画类
+            setTimeout(() => {
+                square.classList.add('square-grow');
+            }, 10);
+        }
+        
+        // 移除正方形
+        function removeSquare(touchId) {
+            if (squares[touchId]) {
+                const square = squares[touchId];
+                square.classList.remove('square-grow');
+                square.classList.add('square-shrink');
+                
+                setTimeout(() => {
+                    if (square && square.parentNode) {
+                        square.parentNode.removeChild(square);
+                    }
+                    delete squares[touchId];
+                }, 300);
+            }
+        }
+    </script>
+</body>
+</html>
